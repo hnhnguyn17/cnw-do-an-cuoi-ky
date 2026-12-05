@@ -1,0 +1,28 @@
+<article class="product-card">
+    <a href="${pageContext.request.contextPath}/product-detail?id=${p.id}" class="product-link">
+        <c:if test="${not empty p.imageUrl}">
+            <img src="<c:out value='${p.imageUrl}'/>" alt="" class="product-img" loading="lazy" width="600" height="460">
+        </c:if>
+        <div class="product-heading">
+            <p class="product-meta"><c:out value="${p.categoryName}"/></p>
+            <h3 class="product-title"><c:out value="${p.name}"/></h3>
+        </div>
+    </a>
+    <div class="product-body">
+        <p class="product-spec"><c:out value="${p.leatherType}"/> · <c:out value="${p.color}"/></p>
+        <div class="product-footer">
+            <span class="price"><fmt:formatNumber value="${p.price}" type="currency" currencyCode="VND" maxFractionDigits="0"/></span>
+            <c:choose>
+                <c:when test="${p.stock > 0}">
+                    <form action="${pageContext.request.contextPath}/cart" method="post">
+                        <input type="hidden" name="action" value="add">
+                        <input type="hidden" name="productId" value="${p.id}">
+                        <input type="hidden" name="quantity" value="1">
+                        <button class="btn btn-primary btn-sm" type="submit" aria-label="Thêm vào giỏ: <c:out value='${p.name}'/>">Thêm vào giỏ</button>
+                    </form>
+                </c:when>
+                <c:otherwise><span class="status-badge">Hết hàng</span></c:otherwise>
+            </c:choose>
+        </div>
+    </div>
+</article>
