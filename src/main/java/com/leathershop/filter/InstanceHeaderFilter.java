@@ -14,16 +14,17 @@ import java.io.IOException;
 /**
  * Gắn header X-Served-By để dễ dàng kiểm chứng Load Balancing giữa các Tomcat node.
  */
-@WebFilter("/*")
+@WebFilter(filterName = "InstanceHeaderFilter", urlPatterns = "/*")
 public class InstanceHeaderFilter implements Filter {
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
+        String instanceId = AppConfig.getInstanceId();
         if (response instanceof HttpServletResponse httpResp) {
-            httpResp.setHeader("X-Served-By", AppConfig.getInstanceId());
+            httpResp.setHeader("X-Served-By", instanceId);
         }
-        request.setAttribute("instanceId", AppConfig.getInstanceId());
+        request.setAttribute("instanceId", instanceId);
         chain.doFilter(request, response);
     }
 }

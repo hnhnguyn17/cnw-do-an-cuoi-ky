@@ -12,7 +12,7 @@ import java.io.IOException;
 /**
  * Đảm bảo toàn bộ request và response sử dụng UTF-8 (hỗ trợ tiếng Việt).
  */
-@WebFilter("/*")
+@WebFilter(filterName = "EncodingFilter", urlPatterns = "/*")
 public class EncodingFilter implements Filter {
 
     @Override

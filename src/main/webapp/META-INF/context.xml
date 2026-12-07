@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context>
+    <!-- Tự động gắn SameSite=Lax cho toàn bộ Cookie (JWT AUTH_TOKEN & CART_ITEMS) ở tầng Tomcat -->
+    <CookieProcessor sameSiteCookies="lax"/>
+</Context>

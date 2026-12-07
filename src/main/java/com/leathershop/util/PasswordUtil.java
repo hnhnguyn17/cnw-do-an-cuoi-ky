@@ -7,11 +7,16 @@ import org.mindrot.jbcrypt.BCrypt;
  */
 public final class PasswordUtil {
 
+    private static final int BCRYPT_ROUNDS = 10;
+
     private PasswordUtil() {
     }
 
     public static String hash(String plainPassword) {
-        return BCrypt.hashpw(plainPassword, BCrypt.gensalt(10));
+        if (plainPassword == null || plainPassword.isBlank()) {
+            throw new IllegalArgumentException("Mật khẩu không được để trống.");
+        }
+        return BCrypt.hashpw(plainPassword, BCrypt.gensalt(BCRYPT_ROUNDS));
     }
 
     public static boolean verify(String plainPassword, String hashedPassword) {

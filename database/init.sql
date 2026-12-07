@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS products (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_product_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
     INDEX idx_product_category (category_id),
-    INDEX idx_product_featured (featured)
+    INDEX idx_product_featured (featured),
+    INDEX idx_product_price (price)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 4. Bảng đơn hàng
@@ -78,17 +79,17 @@ CREATE TABLE IF NOT EXISTS order_items (
 -- ============================================================
 
 -- Mật khẩu mặc định cho tài khoản mẫu: "123456" (BCrypt hash)
-INSERT INTO users (full_name, email, password_hash, phone, address, role) VALUES
+INSERT IGNORE INTO users (full_name, email, password_hash, phone, address, role) VALUES
 ('Quản Trị Viên Atelier', 'admin@atelierda.vn', '$2a$10$vPPtv7pEqU6uo7dv5clvhuD5I6nslbK0cVtZzsLKf4VyD1BuJR9HG', '0901234567', '128 Nguyễn Huệ, Quận 1, TP.HCM', 'ADMIN'),
 ('Nguyễn Minh Khang', 'khang@gmail.com', '$2a$10$vPPtv7pEqU6uo7dv5clvhuD5I6nslbK0cVtZzsLKf4VyD1BuJR9HG', '0912345678', '45 Lê Lợi, Hải Châu, Đà Nẵng', 'CUSTOMER');
 
-INSERT INTO categories (name, slug, description) VALUES
+INSERT IGNORE INTO categories (name, slug, description) VALUES
 ('Giày Da', 'giay-da', 'Giày tây Oxford, Derby, Loafer và Chelsea Boot chế tác từ da bò nguyên tấm.'),
 ('Túi Xách Da', 'tui-xach-da', 'Túi công sở Messenger, Tote và Balo da thủ công bền bỉ theo năm tháng.'),
 ('Ví Da', 'vi-da', 'Ví ngang Bifold, ví đứng và Clutch cầm tay may thủ công tỉ mỉ.'),
 ('Thắt Lưng Da', 'that-lung-da', 'Thắt lưng da bò nguyên miếng kết hợp khóa đồng đúc nguyên khối.');
 
-INSERT INTO products (category_id, name, slug, leather_type, color, price, stock, image_url, description, featured) VALUES
+INSERT IGNORE INTO products (category_id, name, slug, leather_type, color, price, stock, image_url, description, featured) VALUES
 (1, 'Giày Oxford Cap-Toe Heritage', 'giay-oxford-cap-toe-heritage', 'Da bò Full-Grain Ý', 'Nâu Patina', 2850000, 18, 'https://images.unsplash.com/photo-1614252369475-531eba835eb1?auto=format&fit=crop&w=800&q=80', 'Giày Oxford mũi cap-toe cổ điển, cấu trúc đế khâu Goodyear Welt bền bỉ, lót da cừu thoáng khí.', 1),
 (1, 'Chelsea Boot Da Sáp Cổ Cao', 'chelsea-boot-da-sap', 'Da bò sáp Crazy Horse', 'Nâu Đất', 3200000, 12, 'https://images.unsplash.com/photo-1638247025967-b4e38f787b76?auto=format&fit=crop&w=800&q=80', 'Chelsea Boot phong cách bụi bặm sang trọng, càng đi lâu da càng lên màu bóng đẹp tự nhiên.', 1),
 (1, 'Giày Penny Loafer Cổ Điển', 'giay-penny-loafer-co-dien', 'Da bê Box Calf', 'Đen Tuyền', 2450000, 20, 'https://images.unsplash.com/photo-1533867617858-e7b97e060509?auto=format&fit=crop&w=800&q=80', 'Thiết kế không dây tiện lợi, form ôm chân chuẩn mực, phù hợp cả công sở lẫn dạo phố.', 0),
