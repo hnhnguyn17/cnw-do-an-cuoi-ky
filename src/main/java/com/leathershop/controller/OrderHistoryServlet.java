@@ -18,6 +18,10 @@ public class OrderHistoryServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         Long userId = (Long) req.getAttribute("currentUserId");
+        if (userId == null) {
+            resp.sendRedirect(req.getContextPath() + "/login?redirect=/orders");
+            return;
+        }
         try {
             req.setAttribute("orders", orderBO.getOrdersByUser(userId));
             req.getRequestDispatcher("/WEB-INF/views/orders.jsp").forward(req, resp);

@@ -26,14 +26,22 @@ public class CheckoutServlet extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        Long userId = (Long) req.getAttribute("currentUserId");
+        if (userId == null) {
+            resp.sendRedirect(req.getContextPath() + "/login?redirect=/checkout");
+            return;
+        }
         try {
             List<CartItem> items = CartCookieUtil.loadCartItems(req, productBO);
             if (items.isEmpty()) {
                 resp.sendRedirect(req.getContextPath() + "/cart");
                 return;
             }
-            Long userId = (Long) req.getAttribute("currentUserId");
             User user = authBO.getUserById(userId);
+            if (user == null) {
+                resp.sendRedirect(req.getContextPath() + "/logout");
+                return;
+            }
             req.setAttribute("user", user);
             req.setAttribute("cartItems", items);
             req.setAttribute("cartTotal", CartCookieUtil.calculateTotal(items));
@@ -46,8 +54,16 @@ public class CheckoutServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         Long userId = (Long) req.getAttribute("currentUserId");
+        if (userId == null) {
+            resp.sendRedirect(req.getContextPath() + "/login?redirect=/checkout");
+            return;
+        }
         try {
             List<CartItem> items = CartCookieUtil.loadCartItems(req, productBO);
+            if (items.isEmpty()) {
+                resp.sendRedirect(req.getContextPath() + "/cart");
+                return;
+            }
             orderBO.placeOrder(
                     userId,
                     req.getParameter("receiverName"),
@@ -56,7 +72,7 @@ public class CheckoutServlet extends HttpServlet {
                     req.getParameter("note"),
                     items
             );
-            CartCookieUtil.writeCartMap(resp, Collections.emptyMap());
+            CartCookieUtil.writeCartMap(req, resp, Collections.emptyMap());
             resp.sendRedirect(req.getContextPath() + "/orders?success=1");
         } catch (IllegalArgumentException | SQLException e) {
             req.setAttribute("error", e.getMessage());
