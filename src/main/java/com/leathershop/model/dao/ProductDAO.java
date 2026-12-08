@@ -7,8 +7,13 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ProductDAO {
 
@@ -18,6 +23,9 @@ public class ProductDAO {
             "FROM products p JOIN categories c ON p.category_id = c.id ";
 
     public List<Product> findFeatured(int limit) throws SQLException {
+        if (limit <= 0) {
+            return Collections.emptyList();
+        }
         String sql = BASE_SELECT + "WHERE p.featured = 1 ORDER BY p.id DESC LIMIT ?";
         List<Product> list = new ArrayList<>();
         Connection conn = null;
@@ -54,9 +62,9 @@ public class ProductDAO {
         }
 
         if ("price_asc".equals(sort)) {
-            sql.append("ORDER BY p.price ASC");
+            sql.append("ORDER BY p.price ASC, p.id DESC");
         } else if ("price_desc".equals(sort)) {
-            sql.append("ORDER BY p.price DESC");
+            sql.append("ORDER BY p.price DESC, p.id DESC");
         } else {
             sql.append("ORDER BY p.featured DESC, p.id DESC");
         }
@@ -82,6 +90,9 @@ public class ProductDAO {
     }
 
     public Product findById(long id) throws SQLException {
+        if (id <= 0) {
+            return null;
+        }
         String sql = BASE_SELECT + "WHERE p.id = ?";
         Connection conn = null;
         try {
@@ -100,13 +111,61 @@ public class ProductDAO {
         return null;
     }
 
-    public void create(Product product) throws SQLException {
+    /**
+     * Truy vấn hàng loạt sản phẩm theo tập ID trong 1 câu SQL (tránh N+1 khi tải giỏ hàng).
+     */
+    public Map<Long, Product> findByIds(Collection<Long> ids) throws SQLException {
+        Map<Long, Product> result = new LinkedHashMap<>();
+        if (ids == null || ids.isEmpty()) {
+            return result;
+        }
+
+        List<Long> validIds = new ArrayList<>();
+        for (Long id : ids) {
+            if (id != null && id > 0) {
+                validIds.add(id);
+            }
+        }
+        if (validIds.isEmpty()) {
+            return result;
+        }
+
+        StringBuilder placeholders = new StringBuilder();
+        for (int i = 0; i < validIds.size(); i++) {
+            if (i > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+        }
+
+        String sql = BASE_SELECT + "WHERE p.id IN (" + placeholders + ")";
+        Connection conn = null;
+        try {
+            conn = CustomConnectionPool.getInstance().getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                for (int i = 0; i < validIds.size(); i++) {
+                    ps.setLong(i + 1, validIds.get(i));
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        Product p = mapRow(rs);
+                        result.put(p.getId(), p);
+                    }
+                }
+            }
+        } finally {
+            CustomConnectionPool.getInstance().releaseConnection(conn);
+        }
+        return result;
+    }
+
+    public long create(Product product) throws SQLException {
         String sql = "INSERT INTO products (category_id, name, slug, leather_type, color, price, stock, image_url, description, featured) " +
                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         Connection conn = null;
         try {
             conn = CustomConnectionPool.getInstance().getConnection();
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setLong(1, product.getCategoryId());
                 ps.setString(2, product.getName());
                 ps.setString(3, product.getSlug());
@@ -118,20 +177,68 @@ public class ProductDAO {
                 ps.setString(9, product.getDescription());
                 ps.setBoolean(10, product.isFeatured());
                 ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (keys.next()) {
+                        long id = keys.getLong(1);
+                        product.setId(id);
+                        return id;
+                    }
+                }
+            }
+        } finally {
+            CustomConnectionPool.getInstance().releaseConnection(conn);
+        }
+        return 0;
+    }
+
+    public boolean update(Product product) throws SQLException {
+        String sql = "UPDATE products SET category_id = ?, name = ?, leather_type = ?, color = ?, " +
+                     "price = ?, stock = ?, image_url = ?, description = ?, featured = ? WHERE id = ?";
+        Connection conn = null;
+        try {
+            conn = CustomConnectionPool.getInstance().getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, product.getCategoryId());
+                ps.setString(2, product.getName());
+                ps.setString(3, product.getLeatherType());
+                ps.setString(4, product.getColor());
+                ps.setBigDecimal(5, product.getPrice());
+                ps.setInt(6, product.getStock());
+                ps.setString(7, product.getImageUrl());
+                ps.setString(8, product.getDescription());
+                ps.setBoolean(9, product.isFeatured());
+                ps.setLong(10, product.getId());
+                return ps.executeUpdate() > 0;
             }
         } finally {
             CustomConnectionPool.getInstance().releaseConnection(conn);
         }
     }
 
-    public void deleteById(long id) throws SQLException {
+    public boolean isReferencedInOrders(long productId) throws SQLException {
+        String sql = "SELECT 1 FROM order_items WHERE product_id = ? LIMIT 1";
+        Connection conn = null;
+        try {
+            conn = CustomConnectionPool.getInstance().getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, productId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        } finally {
+            CustomConnectionPool.getInstance().releaseConnection(conn);
+        }
+    }
+
+    public boolean deleteById(long id) throws SQLException {
         String sql = "DELETE FROM products WHERE id = ?";
         Connection conn = null;
         try {
             conn = CustomConnectionPool.getInstance().getConnection();
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setLong(1, id);
-                ps.executeUpdate();
+                return ps.executeUpdate() > 0;
             }
         } finally {
             CustomConnectionPool.getInstance().releaseConnection(conn);
