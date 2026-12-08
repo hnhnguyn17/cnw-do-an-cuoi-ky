@@ -1,6 +1,12 @@
 package com.leathershop.model.bean;
 
-public class Category {
+import java.io.Serializable;
+import java.util.Objects;
+
+public class Category implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
     private long id;
     private String name;
     private String slug;
@@ -36,5 +42,22 @@ public class Category {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Category other)) return false;
+        return id > 0 && id == other.id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
+    }
+
+    @Override
+    public String toString() {
+        return "Category{id=" + id + ", name='" + name + "', slug='" + slug + "'}";
     }
 }

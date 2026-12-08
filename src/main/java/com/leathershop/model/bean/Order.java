@@ -1,11 +1,22 @@
 package com.leathershop.model.bean;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
-public class Order {
+public class Order implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_CONFIRMED = "CONFIRMED";
+    public static final String STATUS_SHIPPING = "SHIPPING";
+    public static final String STATUS_DELIVERED = "DELIVERED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
+
     private long id;
     private long userId;
     private String customerEmail;
@@ -103,6 +114,31 @@ public class Order {
     }
 
     public void setItems(List<OrderItem> items) {
-        this.items = items;
+        this.items = (items != null) ? new ArrayList<>(items) : new ArrayList<>();
+    }
+
+    public int getTotalItems() {
+        int sum = 0;
+        for (OrderItem item : items) {
+            sum += item.getQuantity();
+        }
+        return sum;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Order other)) return false;
+        return id > 0 && id == other.id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
+    }
+
+    @Override
+    public String toString() {
+        return "Order{id=" + id + ", userId=" + userId + ", totalAmount=" + totalAmount + ", status='" + status + "'}";
     }
 }

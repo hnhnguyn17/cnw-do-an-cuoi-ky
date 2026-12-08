@@ -1,8 +1,16 @@
 package com.leathershop.model.bean;
 
+import java.io.Serializable;
 import java.sql.Timestamp;
+import java.util.Objects;
 
-public class User {
+public class User implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    public static final String ROLE_CUSTOMER = "CUSTOMER";
+    public static final String ROLE_ADMIN = "ADMIN";
+
     private long id;
     private String fullName;
     private String email;
@@ -68,11 +76,32 @@ public class User {
         this.role = role;
     }
 
+    public boolean isAdmin() {
+        return ROLE_ADMIN.equals(role);
+    }
+
     public Timestamp getCreatedAt() {
         return createdAt;
     }
 
     public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof User other)) return false;
+        return id > 0 && id == other.id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
+    }
+
+    @Override
+    public String toString() {
+        return "User{id=" + id + ", fullName='" + fullName + "', email='" + email + "', role='" + role + "'}";
     }
 }

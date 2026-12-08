@@ -1,9 +1,14 @@
 package com.leathershop.model.bean;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.util.Objects;
 
-public class Product {
+public class Product implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
     private long id;
     private long categoryId;
     private String categoryName;
@@ -87,7 +92,11 @@ public class Product {
     }
 
     public void setStock(int stock) {
-        this.stock = stock;
+        this.stock = Math.max(0, stock);
+    }
+
+    public boolean isInStock() {
+        return stock > 0;
     }
 
     public String getImageUrl() {
@@ -120,5 +129,22 @@ public class Product {
 
     public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Product other)) return false;
+        return id > 0 && id == other.id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
+    }
+
+    @Override
+    public String toString() {
+        return "Product{id=" + id + ", name='" + name + "', price=" + price + ", stock=" + stock + "}";
     }
 }

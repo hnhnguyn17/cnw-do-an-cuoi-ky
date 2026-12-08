@@ -1,14 +1,21 @@
 package com.leathershop.model.bean;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 
-public class CartItem {
+public class CartItem implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
     private Product product;
     private int quantity;
 
+    public CartItem() {
+    }
+
     public CartItem(Product product, int quantity) {
         this.product = product;
-        this.quantity = quantity;
+        this.quantity = Math.max(0, quantity);
     }
 
     public Product getProduct() {
@@ -24,11 +31,11 @@ public class CartItem {
     }
 
     public void setQuantity(int quantity) {
-        this.quantity = quantity;
+        this.quantity = Math.max(0, quantity);
     }
 
     public BigDecimal getSubtotal() {
-        if (product == null || product.getPrice() == null) {
+        if (product == null || product.getPrice() == null || quantity <= 0) {
             return BigDecimal.ZERO;
         }
         return product.getPrice().multiply(BigDecimal.valueOf(quantity));
