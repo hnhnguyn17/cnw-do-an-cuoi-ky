@@ -60,6 +60,21 @@ assert_eq "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/product-detail?id
 assert_eq "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/product-detail?id=999999")" "404" "GET /product-detail missing id returns 404"
 assert_eq "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/product-detail?id=invalid")" "404" "GET /product-detail invalid id returns 404"
 
+# SQL LIKE wildcard escaping (% and _ must match literally, not all products)
+LIKE_PCT_RESP="$(curl -s "$BASE_URL/products?q=%25")"
+if echo "$LIKE_PCT_RESP" | grep -q "Chưa tìm thấy sản phẩm"; then
+  pass "GET /products?q=% escapes LIKE wildcard properly"
+else
+  fail "GET /products?q=% leaked wildcard matches"
+fi
+
+LIKE_UNDERSCORE_RESP="$(curl -s "$BASE_URL/products?q=_")"
+if echo "$LIKE_UNDERSCORE_RESP" | grep -q "Chưa tìm thấy sản phẩm"; then
+  pass "GET /products?q=_ escapes LIKE wildcard properly"
+else
+  fail "GET /products?q=_ leaked wildcard matches"
+fi
+
 echo "=== 3. Auth, Cookie Security & Stateless Session Across Nodes ==="
 CUST_COOKIES="$TMP_DIR/cust.cookies"
 CUST_HEADERS="$TMP_DIR/cust.headers"
@@ -79,6 +94,39 @@ fi
 assert_eq "$(curl -s -b "$CUST_COOKIES" -o /dev/null -w '%{http_code}' "$NODE1_URL/orders")" "200" "Stateless JWT accepted on tomcat-node-1 (/orders)"
 assert_eq "$(curl -s -b "$CUST_COOKIES" -o /dev/null -w '%{http_code}' "$NODE2_URL/orders")" "200" "Stateless JWT accepted on tomcat-node-2 (/orders)"
 assert_eq "$(curl -s -b "$CUST_COOKIES" -o /dev/null -w '%{http_code}' "$BASE_URL/admin")" "403" "Customer blocked from /admin (403)"
+
+# Register, duplicate email rejection, and POST /logout
+TEST_EMAIL="e2e.trung.$(date +%s)@atelierda.vn"
+REG_COOKIES="$TMP_DIR/reg.cookies"
+REG_CODE="$(curl -s -c "$REG_COOKIES" -o /dev/null -w '%{http_code}' \
+  -X POST "$BASE_URL/register" \
+  --data-urlencode "fullName=Khách Kiểm Thử" \
+  --data-urlencode "email=$TEST_EMAIL" \
+  --data-urlencode "password=password123" \
+  --data-urlencode "phone=0909123456" \
+  --data-urlencode "address=Đà Nẵng")"
+assert_eq "$REG_CODE" "302" "New user registration redirects (302)"
+
+DUP_REG_RESP="$(curl -s -X POST "$BASE_URL/register" \
+  --data-urlencode "fullName=Khách Trùng" \
+  --data-urlencode "email=$TEST_EMAIL" \
+  --data-urlencode "password=password123")"
+if echo "$DUP_REG_RESP" | grep -q "đã được đăng ký"; then
+  pass "Duplicate email registration rejected with Vietnamese error"
+else
+  fail "Duplicate email registration not rejected cleanly"
+fi
+
+LOGOUT_HDR="$TMP_DIR/logout.hdr"
+LOGOUT_CODE="$(curl -s -D "$LOGOUT_HDR" -b "$REG_COOKIES" -o /dev/null -w '%{http_code}' \
+  -X POST "$BASE_URL/logout")"
+assert_eq "$LOGOUT_CODE" "302" "POST /logout redirects (302)"
+if grep -qi 'Set-Cookie:.*AUTH_TOKEN=.*Max-Age=0' "$LOGOUT_HDR"; then
+  pass "POST /logout clears AUTH_TOKEN cookie (Max-Age=0)"
+else
+  fail "POST /logout did not clear AUTH_TOKEN cookie"
+fi
+mysql_query "DELETE FROM users WHERE email = '$TEST_EMAIL';"
 
 echo "=== 4. Stateless Cart Cookie Across Nodes ==="
 CART_HEADERS="$TMP_DIR/cart.headers"
@@ -102,6 +150,15 @@ else
 fi
 
 curl -s -b "$CUST_COOKIES" -c "$CUST_COOKIES" -o /dev/null -X POST "$BASE_URL/cart" -d "action=clear"
+
+# Auto-prune stale/over-stock cart cookie entries on GET /cart
+PRUNE_HDR="$TMP_DIR/prune.hdr"
+curl -s -D "$PRUNE_HDR" -o /dev/null --cookie "CART_ITEMS=999999%3A5%2C1%3A999" "$BASE_URL/cart"
+if grep -qi 'Set-Cookie:.*CART_ITEMS=1%3A' "$PRUNE_HDR" && ! grep -qi 'Set-Cookie:.*999999' "$PRUNE_HDR"; then
+  pass "GET /cart auto-prunes deleted IDs and clamps over-stock quantities in cookie"
+else
+  fail "GET /cart did not auto-prune stale CART_ITEMS cookie"
+fi
 
 echo "=== 5. Admin CRUD, Vietnamese Slug & Input Validation ==="
 ADMIN_COOKIES="$TMP_DIR/admin.cookies"
@@ -169,6 +226,18 @@ curl -s -b "$CUST_COOKIES" -c "$CUST_COOKIES" -o /dev/null \
   -X POST "$BASE_URL/cart" \
   -d "action=add&productId=$TEST_PROD_ID&quantity=1"
 
+# Checkout validation error preserves submitted receiverName
+BAD_CHECKOUT_RESP="$(curl -s -b "$CUST_COOKIES" \
+  -X POST "$BASE_URL/checkout" \
+  --data-urlencode "receiverName=Người Nhận Giữ Lại" \
+  --data-urlencode "receiverPhone=123" \
+  --data-urlencode "shippingAddress=45 Lê Lợi, Đà Nẵng")"
+if echo "$BAD_CHECKOUT_RESP" | grep -q "Người Nhận Giữ Lại" && echo "$BAD_CHECKOUT_RESP" | grep -q "Số điện thoại"; then
+  pass "Checkout validation error preserves submitted receiverName and shows error"
+else
+  fail "Checkout validation error did not preserve submitted receiverName"
+fi
+
 PIDS=()
 for i in $(seq 1 6); do
   TARGET_URL="$NODE1_URL"
@@ -219,6 +288,13 @@ CANCEL_CODE="$(curl -s -b "$ADMIN_COOKIES" -o /dev/null -w '%{http_code}' \
 assert_eq "$CANCEL_CODE" "302" "Admin cancels order #$FIRST_ORDER_ID (302)"
 RESTORED_STOCK="$(mysql_query "SELECT stock FROM products WHERE id = $TEST_PROD_ID;")"
 assert_eq "$RESTORED_STOCK" "1" "Cancelling order automatically restored stock to 1"
+
+REOPEN_CODE="$(curl -s -b "$ADMIN_COOKIES" -o /dev/null -w '%{http_code}' \
+  -X POST "$BASE_URL/admin" \
+  -d "action=updateOrderStatus&orderId=$FIRST_ORDER_ID&status=CONFIRMED")"
+assert_eq "$REOPEN_CODE" "302" "Admin re-opens cancelled order #$FIRST_ORDER_ID to CONFIRMED (302)"
+REDEDUCTED_STOCK="$(mysql_query "SELECT stock FROM products WHERE id = $TEST_PROD_ID;")"
+assert_eq "$REDEDUCTED_STOCK" "0" "Re-opening cancelled order atomically re-deducted stock to 0"
 
 # Cleanup test data from DB so seed state stays clean
 mysql_query "DELETE FROM orders WHERE id IN (SELECT order_id FROM (SELECT DISTINCT order_id FROM order_items WHERE product_id = $TEST_PROD_ID) t);"
