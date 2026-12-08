@@ -1,8 +1,12 @@
 package com.leathershop.model.bean;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 
-public class OrderItem {
+public class OrderItem implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
     private long id;
     private long orderId;
     private long productId;
@@ -55,11 +59,11 @@ public class OrderItem {
     }
 
     public void setQuantity(int quantity) {
-        this.quantity = quantity;
+        this.quantity = Math.max(0, quantity);
     }
 
     public BigDecimal getSubtotal() {
-        if (unitPrice == null) {
+        if (unitPrice == null || quantity <= 0) {
             return BigDecimal.ZERO;
         }
         return unitPrice.multiply(BigDecimal.valueOf(quantity));

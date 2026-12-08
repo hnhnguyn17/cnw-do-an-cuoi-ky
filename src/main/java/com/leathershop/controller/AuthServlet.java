@@ -17,18 +17,23 @@ import java.sql.SQLException;
 @WebServlet(urlPatterns = {"/login", "/register", "/logout"})
 public class AuthServlet extends HttpServlet {
 
+    private static final int AUTH_COOKIE_MAX_AGE = 24 * 60 * 60;
+
     private final AuthBO authBO = new AuthBO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String path = req.getServletPath();
         if ("/logout".equals(path)) {
-            Cookie cookie = new Cookie(JwtAuthFilter.AUTH_COOKIE_NAME, "");
-            cookie.setHttpOnly(true);
-            cookie.setPath("/");
-            cookie.setMaxAge(0);
-            resp.addCookie(cookie);
+            clearAuthCookie(req, resp);
             resp.sendRedirect(req.getContextPath() + "/");
+            return;
+        }
+
+        if (req.getAttribute("currentUserId") != null) {
+            String role = (String) req.getAttribute("currentUserRole");
+            String target = User.ROLE_ADMIN.equals(role) ? "/admin" : "/";
+            resp.sendRedirect(req.getContextPath() + target);
             return;
         }
 
@@ -42,6 +47,12 @@ public class AuthServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String path = req.getServletPath();
+        if ("/logout".equals(path)) {
+            clearAuthCookie(req, resp);
+            resp.sendRedirect(req.getContextPath() + "/");
+            return;
+        }
+
         try {
             if ("/register".equals(path)) {
                 User user = authBO.register(
@@ -51,18 +62,18 @@ public class AuthServlet extends HttpServlet {
                         req.getParameter("phone"),
                         req.getParameter("address")
                 );
-                issueAuthCookie(resp, user);
+                issueAuthCookie(req, resp, user);
                 resp.sendRedirect(req.getContextPath() + "/");
                 return;
             }
 
             User user = authBO.login(req.getParameter("email"), req.getParameter("password"));
-            issueAuthCookie(resp, user);
+            issueAuthCookie(req, resp, user);
 
             String redirect = req.getParameter("redirect");
-            if (redirect != null && redirect.startsWith("/") && !redirect.startsWith("//")) {
+            if (isSafeRedirect(redirect)) {
                 resp.sendRedirect(req.getContextPath() + redirect);
-            } else if ("ADMIN".equals(user.getRole())) {
+            } else if (user.isAdmin()) {
                 resp.sendRedirect(req.getContextPath() + "/admin");
             } else {
                 resp.sendRedirect(req.getContextPath() + "/");
@@ -76,12 +87,37 @@ public class AuthServlet extends HttpServlet {
         }
     }
 
-    private void issueAuthCookie(HttpServletResponse resp, User user) {
+    private void issueAuthCookie(HttpServletRequest req, HttpServletResponse resp, User user) {
         String token = JwtUtil.generateToken(user);
-        Cookie cookie = new Cookie(JwtAuthFilter.AUTH_COOKIE_NAME, token);
+        Cookie cookie = buildAuthCookie(req, token, AUTH_COOKIE_MAX_AGE);
+        resp.addCookie(cookie);
+    }
+
+    private void clearAuthCookie(HttpServletRequest req, HttpServletResponse resp) {
+        Cookie cookie = buildAuthCookie(req, "", 0);
+        resp.addCookie(cookie);
+    }
+
+    private Cookie buildAuthCookie(HttpServletRequest req, String value, int maxAge) {
+        Cookie cookie = new Cookie(JwtAuthFilter.AUTH_COOKIE_NAME, value);
         cookie.setHttpOnly(true);
         cookie.setPath("/");
-        cookie.setMaxAge(24 * 60 * 60);
-        resp.addCookie(cookie);
+        cookie.setMaxAge(maxAge);
+        cookie.setAttribute("SameSite", "Lax");
+        if (req.isSecure() || "https".equalsIgnoreCase(req.getHeader("X-Forwarded-Proto"))) {
+            cookie.setSecure(true);
+        }
+        return cookie;
+    }
+
+    private boolean isSafeRedirect(String redirect) {
+        if (redirect == null || redirect.isBlank()) {
+            return false;
+        }
+        return redirect.startsWith("/")
+                && !redirect.startsWith("//")
+                && !redirect.startsWith("/\\")
+                && !redirect.contains("\r")
+                && !redirect.contains("\n");
     }
 }

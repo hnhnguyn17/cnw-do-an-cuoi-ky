@@ -60,7 +60,7 @@ public class UserDAO {
                 ps.setString(3, user.getPasswordHash());
                 ps.setString(4, user.getPhone());
                 ps.setString(5, user.getAddress());
-                ps.setString(6, user.getRole() != null ? user.getRole() : "CUSTOMER");
+                ps.setString(6, user.getRole() != null ? user.getRole() : User.ROLE_CUSTOMER);
                 ps.executeUpdate();
                 try (ResultSet keys = ps.getGeneratedKeys()) {
                     if (keys.next()) {

@@ -10,12 +10,17 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class OrderDAO {
 
     /**
-     * Tạo đơn hàng trong một Transaction: kiểm tra & trừ tồn kho, lưu đơn hàng và chi tiết đơn hàng.
+     * Tạo đơn hàng trong một Transaction:
+     * sắp xếp sản phẩm theo ID để tránh deadlock khi nhiều khách đặt đồng thời,
+     * trừ tồn kho nguyên tử (stock >= quantity), lưu đơn hàng và chi tiết đơn hàng.
      */
     public long createOrder(Order order) throws SQLException {
         String insertOrderSql =
@@ -25,6 +30,9 @@ public class OrderDAO {
                 "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?";
         String insertItemSql =
                 "INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity) VALUES (?, ?, ?, ?, ?)";
+
+        List<OrderItem> sortedItems = new ArrayList<>(order.getItems());
+        sortedItems.sort(Comparator.comparingLong(OrderItem::getProductId));
 
         Connection conn = null;
         try {
@@ -39,7 +47,7 @@ public class OrderDAO {
                 psOrder.setString(4, order.getShippingAddress());
                 psOrder.setString(5, order.getNote());
                 psOrder.setBigDecimal(6, order.getTotalAmount());
-                psOrder.setString(7, "PENDING");
+                psOrder.setString(7, Order.STATUS_PENDING);
                 psOrder.executeUpdate();
                 try (ResultSet keys = psOrder.getGeneratedKeys()) {
                     if (!keys.next()) {
@@ -51,7 +59,10 @@ public class OrderDAO {
 
             try (PreparedStatement psStock = conn.prepareStatement(updateStockSql);
                  PreparedStatement psItem = conn.prepareStatement(insertItemSql)) {
-                for (OrderItem item : order.getItems()) {
+                for (OrderItem item : sortedItems) {
+                    if (item.getQuantity() <= 0) {
+                        throw new SQLException("Số lượng sản phẩm \"" + item.getProductName() + "\" không hợp lệ.");
+                    }
                     psStock.setInt(1, item.getQuantity());
                     psStock.setLong(2, item.getProductId());
                     psStock.setInt(3, item.getQuantity());
@@ -72,23 +83,13 @@ public class OrderDAO {
 
             conn.commit();
             order.setId(orderId);
+            order.setStatus(Order.STATUS_PENDING);
             return orderId;
         } catch (SQLException e) {
-            if (conn != null) {
-                try {
-                    conn.rollback();
-                } catch (SQLException ignored) {
-                }
-            }
+            rollbackQuietly(conn);
             throw e;
         } finally {
-            if (conn != null) {
-                try {
-                    conn.setAutoCommit(true);
-                } catch (SQLException ignored) {
-                }
-                CustomConnectionPool.getInstance().releaseConnection(conn);
-            }
+            resetAndRelease(conn);
         }
     }
 
@@ -106,23 +107,87 @@ public class OrderDAO {
         return queryOrders(sql, null);
     }
 
-    public void updateStatus(long orderId, String status) throws SQLException {
-        String sql = "UPDATE orders SET status = ? WHERE id = ?";
+    /**
+     * Cập nhật trạng thái đơn hàng trong một Transaction:
+     * - Khi chuyển sang CANCELLED: hoàn lại tồn kho cho các sản phẩm trong đơn.
+     * - Khi mở lại đơn từ CANCELLED sang trạng thái khác: trừ lại tồn kho nguyên tử (rollback nếu không đủ hàng).
+     */
+    public boolean updateStatus(long orderId, String newStatus) throws SQLException {
+        String lockOrderSql = "SELECT status FROM orders WHERE id = ? FOR UPDATE";
+        String updateOrderSql = "UPDATE orders SET status = ? WHERE id = ?";
+        String restoreStockSql = "UPDATE products SET stock = stock + ? WHERE id = ?";
+        String deductStockSql = "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?";
+
         Connection conn = null;
         try {
             conn = CustomConnectionPool.getInstance().getConnection();
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, status);
-                ps.setLong(2, orderId);
-                ps.executeUpdate();
+            conn.setAutoCommit(false);
+
+            String currentStatus;
+            try (PreparedStatement psLock = conn.prepareStatement(lockOrderSql)) {
+                psLock.setLong(1, orderId);
+                try (ResultSet rs = psLock.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.rollback();
+                        return false;
+                    }
+                    currentStatus = rs.getString("status");
+                }
             }
+
+            if (newStatus.equals(currentStatus)) {
+                conn.commit();
+                return true;
+            }
+
+            boolean cancelling = !Order.STATUS_CANCELLED.equals(currentStatus) && Order.STATUS_CANCELLED.equals(newStatus);
+            boolean reopening = Order.STATUS_CANCELLED.equals(currentStatus) && !Order.STATUS_CANCELLED.equals(newStatus);
+
+            if (cancelling || reopening) {
+                List<OrderItem> items = findItemsByOrderIdOrdered(conn, orderId);
+                if (cancelling) {
+                    try (PreparedStatement psRestore = conn.prepareStatement(restoreStockSql)) {
+                        for (OrderItem item : items) {
+                            psRestore.setInt(1, item.getQuantity());
+                            psRestore.setLong(2, item.getProductId());
+                            psRestore.addBatch();
+                        }
+                        psRestore.executeBatch();
+                    }
+                } else {
+                    try (PreparedStatement psDeduct = conn.prepareStatement(deductStockSql)) {
+                        for (OrderItem item : items) {
+                            psDeduct.setInt(1, item.getQuantity());
+                            psDeduct.setLong(2, item.getProductId());
+                            psDeduct.setInt(3, item.getQuantity());
+                            if (psDeduct.executeUpdate() == 0) {
+                                throw new SQLException(
+                                        "Không thể khôi phục đơn #" + orderId + ": sản phẩm \"" + item.getProductName() + "\" không đủ tồn kho."
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            try (PreparedStatement psUpdate = conn.prepareStatement(updateOrderSql)) {
+                psUpdate.setString(1, newStatus);
+                psUpdate.setLong(2, orderId);
+                psUpdate.executeUpdate();
+            }
+
+            conn.commit();
+            return true;
+        } catch (SQLException e) {
+            rollbackQuietly(conn);
+            throw e;
         } finally {
-            CustomConnectionPool.getInstance().releaseConnection(conn);
+            resetAndRelease(conn);
         }
     }
 
     private List<Order> queryOrders(String sql, Long userId) throws SQLException {
-        List<Order> orders = new ArrayList<>();
+        Map<Long, Order> orderMap = new LinkedHashMap<>();
         Connection conn = null;
         try {
             conn = CustomConnectionPool.getInstance().getConnection();
@@ -143,35 +208,95 @@ public class OrderDAO {
                         o.setTotalAmount(rs.getBigDecimal("total_amount"));
                         o.setStatus(rs.getString("status"));
                         o.setCreatedAt(rs.getTimestamp("created_at"));
-                        o.setItems(findItemsByOrderId(conn, o.getId()));
-                        orders.add(o);
+                        orderMap.put(o.getId(), o);
                     }
                 }
+            }
+
+            if (!orderMap.isEmpty()) {
+                loadItemsForOrders(conn, orderMap);
             }
         } finally {
             CustomConnectionPool.getInstance().releaseConnection(conn);
         }
-        return orders;
+        return new ArrayList<>(orderMap.values());
     }
 
-    private List<OrderItem> findItemsByOrderId(Connection conn, long orderId) throws SQLException {
-        String sql = "SELECT id, order_id, product_id, product_name, unit_price, quantity FROM order_items WHERE order_id = ?";
+    /**
+     * Tải chi tiết cho toàn bộ danh sách đơn hàng bằng 1 câu SQL duy nhất (tránh N+1 query).
+     */
+    private void loadItemsForOrders(Connection conn, Map<Long, Order> orderMap) throws SQLException {
+        StringBuilder placeholders = new StringBuilder();
+        int count = orderMap.size();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                placeholders.append(",");
+            }
+            placeholders.append("?");
+        }
+
+        String sql = "SELECT id, order_id, product_id, product_name, unit_price, quantity " +
+                     "FROM order_items WHERE order_id IN (" + placeholders + ") ORDER BY id ASC";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            int idx = 1;
+            for (Long orderId : orderMap.keySet()) {
+                ps.setLong(idx++, orderId);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    OrderItem item = mapItemRow(rs);
+                    Order parent = orderMap.get(item.getOrderId());
+                    if (parent != null) {
+                        parent.getItems().add(item);
+                    }
+                }
+            }
+        }
+    }
+
+    private List<OrderItem> findItemsByOrderIdOrdered(Connection conn, long orderId) throws SQLException {
+        String sql = "SELECT id, order_id, product_id, product_name, unit_price, quantity " +
+                     "FROM order_items WHERE order_id = ? ORDER BY product_id ASC";
         List<OrderItem> items = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    OrderItem item = new OrderItem();
-                    item.setId(rs.getLong("id"));
-                    item.setOrderId(rs.getLong("order_id"));
-                    item.setProductId(rs.getLong("product_id"));
-                    item.setProductName(rs.getString("product_name"));
-                    item.setUnitPrice(rs.getBigDecimal("unit_price"));
-                    item.setQuantity(rs.getInt("quantity"));
-                    items.add(item);
+                    items.add(mapItemRow(rs));
                 }
             }
         }
         return items;
+    }
+
+    private OrderItem mapItemRow(ResultSet rs) throws SQLException {
+        OrderItem item = new OrderItem();
+        item.setId(rs.getLong("id"));
+        item.setOrderId(rs.getLong("order_id"));
+        item.setProductId(rs.getLong("product_id"));
+        item.setProductName(rs.getString("product_name"));
+        item.setUnitPrice(rs.getBigDecimal("unit_price"));
+        item.setQuantity(rs.getInt("quantity"));
+        return item;
+    }
+
+    private void rollbackQuietly(Connection conn) {
+        if (conn != null) {
+            try {
+                conn.rollback();
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    private void resetAndRelease(Connection conn) {
+        if (conn != null) {
+            try {
+                conn.setAutoCommit(true);
+            } catch (SQLException ignored) {
+            }
+            CustomConnectionPool.getInstance().releaseConnection(conn);
+        }
     }
 }

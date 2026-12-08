@@ -24,7 +24,7 @@ public class ProductServlet extends HttpServlet {
 
             if ("/product-detail".equals(path)) {
                 long id = parseLong(req.getParameter("id"), 0);
-                Product product = productBO.getProductById(id);
+                Product product = id > 0 ? productBO.getProductById(id) : null;
                 if (product == null) {
                     resp.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy sản phẩm đồ da này.");
                     return;
@@ -34,9 +34,9 @@ public class ProductServlet extends HttpServlet {
                 return;
             }
 
-            String category = req.getParameter("category");
-            String keyword = req.getParameter("q");
-            String sort = req.getParameter("sort");
+            String category = trimOrNull(req.getParameter("category"));
+            String keyword = trimOrNull(req.getParameter("q"));
+            String sort = sanitizeSort(req.getParameter("sort"));
             req.setAttribute("products", productBO.searchProducts(category, keyword, sort));
             req.setAttribute("selectedCategory", category);
             req.setAttribute("keyword", keyword);
@@ -47,9 +47,27 @@ public class ProductServlet extends HttpServlet {
         }
     }
 
+    private String sanitizeSort(String sort) {
+        if ("price_asc".equals(sort) || "price_desc".equals(sort)) {
+            return sort;
+        }
+        return "";
+    }
+
+    private String trimOrNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private long parseLong(String value, long fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
         try {
-            return Long.parseLong(value);
+            return Long.parseLong(value.trim());
         } catch (NumberFormatException e) {
             return fallback;
         }
