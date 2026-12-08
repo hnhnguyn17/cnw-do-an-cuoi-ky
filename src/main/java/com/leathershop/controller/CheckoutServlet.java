@@ -32,7 +32,7 @@ public class CheckoutServlet extends HttpServlet {
             return;
         }
         try {
-            List<CartItem> items = CartCookieUtil.loadCartItems(req, productBO);
+            List<CartItem> items = CartCookieUtil.loadAndSyncCartItems(req, resp, productBO);
             if (items.isEmpty()) {
                 resp.sendRedirect(req.getContextPath() + "/cart");
                 return;
@@ -42,12 +42,31 @@ public class CheckoutServlet extends HttpServlet {
                 resp.sendRedirect(req.getContextPath() + "/logout");
                 return;
             }
+            applySubmittedFields(req, user);
             req.setAttribute("user", user);
             req.setAttribute("cartItems", items);
             req.setAttribute("cartTotal", CartCookieUtil.calculateTotal(items));
             req.getRequestDispatcher("/WEB-INF/views/checkout.jsp").forward(req, resp);
         } catch (SQLException e) {
             throw new ServletException("Lỗi tải trang thanh toán", e);
+        }
+    }
+
+    private void applySubmittedFields(HttpServletRequest req, User user) {
+        if (!"POST".equalsIgnoreCase(req.getMethod())) {
+            return;
+        }
+        String submittedName = req.getParameter("receiverName");
+        String submittedPhone = req.getParameter("receiverPhone");
+        String submittedAddress = req.getParameter("shippingAddress");
+        if (submittedName != null) {
+            user.setFullName(submittedName);
+        }
+        if (submittedPhone != null) {
+            user.setPhone(submittedPhone);
+        }
+        if (submittedAddress != null) {
+            user.setAddress(submittedAddress);
         }
     }
 
