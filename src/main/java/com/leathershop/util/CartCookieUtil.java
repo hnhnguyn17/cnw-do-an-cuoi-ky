@@ -102,18 +102,40 @@ public final class CartCookieUtil {
     }
 
     public static List<CartItem> loadCartItems(HttpServletRequest req, ProductBO productBO) throws SQLException {
+        return loadAndSyncCartItems(req, null, productBO);
+    }
+
+    /**
+     * Tải danh sách sản phẩm trong giỏ bằng 1 câu SQL và tự động dọn/đồng bộ lại cookie
+     * nếu có sản phẩm bị xóa, hết hàng hoặc số lượng vượt tồn kho thực tế.
+     */
+    public static List<CartItem> loadAndSyncCartItems(HttpServletRequest req, HttpServletResponse resp, ProductBO productBO)
+            throws SQLException {
         Map<Long, Integer> map = readCartMap(req);
         List<CartItem> items = new ArrayList<>();
         if (map.isEmpty()) {
             return items;
         }
         Map<Long, Product> productsById = productBO.getProductsByIds(map.keySet());
+        Map<Long, Integer> syncedMap = new LinkedHashMap<>();
+        boolean dirty = false;
+
         for (Map.Entry<Long, Integer> entry : map.entrySet()) {
             Product product = productsById.get(entry.getKey());
             if (product != null && product.getStock() > 0) {
                 int qty = Math.min(entry.getValue(), product.getStock());
+                if (qty != entry.getValue()) {
+                    dirty = true;
+                }
+                syncedMap.put(entry.getKey(), qty);
                 items.add(new CartItem(product, qty));
+            } else {
+                dirty = true;
             }
+        }
+
+        if (dirty && resp != null) {
+            writeCartMap(req, resp, syncedMap);
         }
         return items;
     }

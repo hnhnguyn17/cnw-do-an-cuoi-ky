@@ -54,8 +54,9 @@ public class ProductDAO {
             params.add(categorySlug.trim());
         }
         if (keyword != null && !keyword.isBlank()) {
-            sql.append("AND (p.name LIKE ? OR p.leather_type LIKE ? OR p.color LIKE ?) ");
-            String pattern = "%" + keyword.trim() + "%";
+            sql.append("AND (p.name LIKE ? ESCAPE '\\\\' OR p.leather_type LIKE ? ESCAPE '\\\\' OR p.color LIKE ? ESCAPE '\\\\') ");
+            String escaped = escapeLikeWildcards(keyword.trim());
+            String pattern = "%" + escaped + "%";
             params.add(pattern);
             params.add(pattern);
             params.add(pattern);
@@ -243,6 +244,13 @@ public class ProductDAO {
         } finally {
             CustomConnectionPool.getInstance().releaseConnection(conn);
         }
+    }
+
+    private String escapeLikeWildcards(String input) {
+        return input
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private Product mapRow(ResultSet rs) throws SQLException {

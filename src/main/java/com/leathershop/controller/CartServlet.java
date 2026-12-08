@@ -23,7 +23,7 @@ public class CartServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         try {
-            List<CartItem> items = CartCookieUtil.loadCartItems(req, productBO);
+            List<CartItem> items = CartCookieUtil.loadAndSyncCartItems(req, resp, productBO);
             req.setAttribute("cartItems", items);
             req.setAttribute("cartTotal", CartCookieUtil.calculateTotal(items));
             req.getRequestDispatcher("/WEB-INF/views/cart.jsp").forward(req, resp);
