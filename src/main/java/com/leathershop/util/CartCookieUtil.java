@@ -25,6 +25,8 @@ public final class CartCookieUtil {
 
     public static final String CART_COOKIE_NAME = "CART_ITEMS";
     private static final int MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+    private static final int MAX_CART_ENTRIES = 50;
+    private static final int MAX_ITEM_QUANTITY = 999;
 
     private CartCookieUtil() {
     }
@@ -37,15 +39,23 @@ public final class CartCookieUtil {
         }
         for (Cookie cookie : cookies) {
             if (CART_COOKIE_NAME.equals(cookie.getName()) && cookie.getValue() != null && !cookie.getValue().isBlank()) {
-                String decoded = URLDecoder.decode(cookie.getValue(), StandardCharsets.UTF_8);
+                String decoded;
+                try {
+                    decoded = URLDecoder.decode(cookie.getValue(), StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException e) {
+                    return map;
+                }
                 for (String entry : decoded.split(",")) {
+                    if (map.size() >= MAX_CART_ENTRIES) {
+                        break;
+                    }
                     String[] parts = entry.split(":");
                     if (parts.length == 2) {
                         try {
-                            long productId = Long.parseLong(parts[0]);
-                            int qty = Integer.parseInt(parts[1]);
+                            long productId = Long.parseLong(parts[0].trim());
+                            int qty = Integer.parseInt(parts[1].trim());
                             if (productId > 0 && qty > 0) {
-                                map.put(productId, qty);
+                                map.put(productId, Math.min(qty, MAX_ITEM_QUANTITY));
                             }
                         } catch (NumberFormatException ignored) {
                         }
@@ -57,19 +67,36 @@ public final class CartCookieUtil {
     }
 
     public static void writeCartMap(HttpServletResponse resp, Map<Long, Integer> map) {
+        writeCartMap(null, resp, map);
+    }
+
+    public static void writeCartMap(HttpServletRequest req, HttpServletResponse resp, Map<Long, Integer> map) {
         StringBuilder sb = new StringBuilder();
-        for (Map.Entry<Long, Integer> entry : map.entrySet()) {
-            if (entry.getValue() > 0) {
-                if (sb.length() > 0) {
-                    sb.append(",");
+        int count = 0;
+        if (map != null) {
+            for (Map.Entry<Long, Integer> entry : map.entrySet()) {
+                if (count >= MAX_CART_ENTRIES) {
+                    break;
                 }
-                sb.append(entry.getKey()).append(":").append(entry.getValue());
+                Long productId = entry.getKey();
+                Integer qty = entry.getValue();
+                if (productId != null && productId > 0 && qty != null && qty > 0) {
+                    if (sb.length() > 0) {
+                        sb.append(",");
+                    }
+                    sb.append(productId).append(":").append(Math.min(qty, MAX_ITEM_QUANTITY));
+                    count++;
+                }
             }
         }
         String encoded = URLEncoder.encode(sb.toString(), StandardCharsets.UTF_8);
         Cookie cookie = new Cookie(CART_COOKIE_NAME, encoded);
         cookie.setPath("/");
         cookie.setHttpOnly(true);
+        cookie.setAttribute("SameSite", "Lax");
+        if (isSecureRequest(req)) {
+            cookie.setSecure(true);
+        }
         cookie.setMaxAge(sb.length() > 0 ? MAX_AGE_SECONDS : 0);
         resp.addCookie(cookie);
     }
@@ -77,8 +104,12 @@ public final class CartCookieUtil {
     public static List<CartItem> loadCartItems(HttpServletRequest req, ProductBO productBO) throws SQLException {
         Map<Long, Integer> map = readCartMap(req);
         List<CartItem> items = new ArrayList<>();
+        if (map.isEmpty()) {
+            return items;
+        }
+        Map<Long, Product> productsById = productBO.getProductsByIds(map.keySet());
         for (Map.Entry<Long, Integer> entry : map.entrySet()) {
-            Product product = productBO.getProductById(entry.getKey());
+            Product product = productsById.get(entry.getKey());
             if (product != null && product.getStock() > 0) {
                 int qty = Math.min(entry.getValue(), product.getStock());
                 items.add(new CartItem(product, qty));
@@ -89,9 +120,21 @@ public final class CartCookieUtil {
 
     public static BigDecimal calculateTotal(List<CartItem> items) {
         BigDecimal total = BigDecimal.ZERO;
+        if (items == null) {
+            return total;
+        }
         for (CartItem item : items) {
-            total = total.add(item.getSubtotal());
+            if (item != null) {
+                total = total.add(item.getSubtotal());
+            }
         }
         return total;
+    }
+
+    private static boolean isSecureRequest(HttpServletRequest req) {
+        if (req == null) {
+            return false;
+        }
+        return req.isSecure() || "https".equalsIgnoreCase(req.getHeader("X-Forwarded-Proto"));
     }
 }
