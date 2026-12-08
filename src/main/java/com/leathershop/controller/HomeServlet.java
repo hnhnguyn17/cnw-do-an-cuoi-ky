@@ -13,13 +13,15 @@ import java.sql.SQLException;
 @WebServlet(urlPatterns = {"", "/home"})
 public class HomeServlet extends HttpServlet {
 
+    private static final int FEATURED_LIMIT = 6;
+
     private final ProductBO productBO = new ProductBO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         try {
             req.setAttribute("categories", productBO.getAllCategories());
-            req.setAttribute("featuredProducts", productBO.getFeaturedProducts(6));
+            req.setAttribute("featuredProducts", productBO.getFeaturedProducts(FEATURED_LIMIT));
             req.getRequestDispatcher("/WEB-INF/views/home.jsp").forward(req, resp);
         } catch (SQLException e) {
             throw new ServletException("Lỗi tải dữ liệu trang chủ", e);
