@@ -859,3 +859,86 @@ th {
         padding: 1rem;
     }
 }
+
+/* Checkout, order history and shop administration */
+.purchase-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+}
+
+.purchase-panel, .order-list, .admin-sections {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.purchase-panel h2 {
+    font: 600 1.35rem/1.4 'Playfair Display', Georgia, serif;
+    color: var(--leather-dark);
+}
+
+.purchase-panel label {
+    font-weight: 600;
+}
+
+.purchase-panel label > .form-control {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0.35rem;
+    font-weight: 400;
+}
+
+.receipt-lines {
+    list-style: none;
+}
+
+.receipt-lines li, .receipt-total, .order-heading, .admin-order {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem 1rem;
+}
+
+.receipt-lines li, .admin-order, .admin-product {
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.receipt-total strong, .receipt-lines strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-product summary {
+    cursor: pointer;
+    padding-block: 0.5rem;
+}
+
+.admin-product-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    align-items: end;
+    gap: 1rem;
+}
+
+.admin-product[open] .admin-product-form, .delete-product {
+    margin-top: 1rem;
+}
+
+.check-featured {
+    align-self: center;
+}
+
+@media (max-width: 48rem) {
+    .purchase-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .purchase-panel {
+        padding: 1rem;
+    }
+}

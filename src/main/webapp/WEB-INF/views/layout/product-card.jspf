@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" %>
 <article class="product-card">
     <a href="${pageContext.request.contextPath}/product-detail?id=${p.id}" class="product-link">
         <c:if test="${not empty p.imageUrl}">
