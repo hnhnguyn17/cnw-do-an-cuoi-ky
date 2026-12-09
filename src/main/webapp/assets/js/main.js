@@ -1,15 +1,20 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const metricsBtn = document.getElementById("refreshMetricsBtn");
-    if (metricsBtn) {
-        metricsBtn.addEventListener("click", async () => {
-            const output = document.getElementById("metricsOutput");
-            try {
-                const res = await fetch("/api/system/metrics");
-                const data = await res.json();
-                output.textContent = `Node: ${data.instanceId} | Active: ${data.connectionPool.activeConnections} | Idle: ${data.connectionPool.idleConnections}/${data.connectionPool.maxPoolSize}`;
-            } catch (err) {
-                output.textContent = "Không thể kết nối /api/system/metrics";
-            }
-        });
-    }
+    const button = document.getElementById("refreshMetricsBtn");
+    const output = document.getElementById("metricsOutput");
+    if (!button || !output) return;
+
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        output.textContent = "Đang đọc thông số…";
+        try {
+            const response = await fetch(button.dataset.metricsUrl, { cache: "no-store" });
+            if (!response.ok) throw new Error("metrics");
+            const { instanceId, connectionPool } = await response.json();
+            output.textContent = `Node ${instanceId} · Đang dùng ${connectionPool.activeConnections} · Đang rảnh ${connectionPool.idleConnections} · Tối đa ${connectionPool.maxPoolSize}`;
+        } catch {
+            output.textContent = "Chưa đọc được thông số. Vui lòng thử lại.";
+        } finally {
+            button.disabled = false;
+        }
+    });
 });

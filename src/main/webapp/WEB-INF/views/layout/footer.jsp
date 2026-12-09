@@ -11,7 +11,7 @@
             <c:if test="${not empty requestScope.instanceId}">
                 <span>Tomcat <c:out value="${requestScope.instanceId}"/></span>
             </c:if>
-            <button id="refreshMetricsBtn" type="button" class="btn btn-light btn-sm">Kiểm tra pool</button>
+            <button id="refreshMetricsBtn" data-metrics-url="${pageContext.request.contextPath}/api/system/metrics" type="button" class="btn btn-light btn-sm">Kiểm tra pool</button>
             <output id="metricsOutput" aria-live="polite"></output>
         </div>
     </div>

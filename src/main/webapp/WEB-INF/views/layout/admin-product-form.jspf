@@ -1,0 +1,41 @@
+<%@ page pageEncoding="UTF-8" %>
+<form action="${pageContext.request.contextPath}/admin" method="post" class="admin-product-form">
+    <input type="hidden" name="action" value="${editMode ? 'updateProduct' : 'createProduct'}">
+    <c:if test="${editMode}"><input type="hidden" name="productId" value="${p.id}"></c:if>
+    <label>Danh mục
+        <select class="form-control" name="categoryId" required>
+            <c:forEach var="cat" items="${categories}">
+                <option value="${cat.id}" ${(retryForm ? param.categoryId == cat.id.toString() : (editMode and p.categoryId == cat.id)) ? 'selected' : ''}><c:out value="${cat.name}"/></option>
+            </c:forEach>
+        </select>
+    </label>
+    <label>Tên sản phẩm
+        <input class="form-control" name="name" maxlength="180" required
+               value="<c:out value='${retryForm ? param.name : (editMode ? p.name : "")}'/>">
+    </label>
+    <label>Loại da
+        <input class="form-control" name="leatherType" maxlength="100"
+               value="<c:out value='${retryForm ? param.leatherType : (editMode ? p.leatherType : "")}'/>">
+    </label>
+    <label>Màu sắc
+        <input class="form-control" name="color" maxlength="60"
+               value="<c:out value='${retryForm ? param.color : (editMode ? p.color : "")}'/>">
+    </label>
+    <label>Giá bán (VNĐ)
+        <input class="form-control" name="price" type="number" min="1" max="999999999999" step="1" required
+               value="<c:out value='${retryForm ? param.price : (editMode ? p.price : "")}'/>">
+    </label>
+    <label>Số lượng tồn kho
+        <input class="form-control" name="stock" type="number" min="0" step="1" required
+               value="<c:out value='${retryForm ? param.stock : (editMode ? p.stock : 10)}'/>">
+    </label>
+    <label>URL hình ảnh
+        <input class="form-control" name="imageUrl" type="url" maxlength="500"
+               value="<c:out value='${retryForm ? param.imageUrl : (editMode ? p.imageUrl : "")}'/>">
+    </label>
+    <label>Mô tả
+        <textarea class="form-control" name="description" rows="2"><c:out value='${retryForm ? param.description : (editMode ? p.description : "")}'/></textarea>
+    </label>
+    <label class="check-featured"><input type="checkbox" name="featured" ${(retryForm ? not empty param.featured : (not editMode or p.featured)) ? 'checked' : ''}> Sản phẩm nổi bật</label>
+    <button class="btn btn-primary" type="submit">${editMode ? 'Lưu sản phẩm' : 'Thêm sản phẩm'}</button>
+</form>
